@@ -2,6 +2,7 @@
 
 [![GitHub license](https://img.shields.io/github/license/microROS/micro-ROS-Agent.svg)](https://github.com/microROS/micro-ROS-Agent)
 [![GitHub release](https://img.shields.io/github/release/microROS/micro-ROS-Agent.svg)](https://github.com/microROS/micro-ROS-Agent/releases)
+[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2FLemvos%2Fmicro-ROS-Agent.svg?type=shield)](https://app.fossa.com/projects/git%2Bgithub.com%2FLemvos%2Fmicro-ROS-Agent?ref=badge_shield)
 
 ROS 2 package using Micro XRCE-DDS Agent.
 
@@ -49,6 +50,9 @@ This repository is open-sourced under the Apache-2.0 license. See the [LICENSE](
 
 For a list of other open-source components included in this repository,
 see the file [3rd-party-licenses.txt](3rd-party-licenses.txt).
+
+
+[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2FLemvos%2Fmicro-ROS-Agent.svg?type=large)](https://app.fossa.com/projects/git%2Bgithub.com%2FLemvos%2Fmicro-ROS-Agent?ref=badge_large)
 
 ## Known Issues/Limitations
 
