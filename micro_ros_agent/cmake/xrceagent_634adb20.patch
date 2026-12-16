@@ -1,0 +1,64 @@
+Fix CVE in WRITE_DATA submessage processing
+
+This commit validates the WRITE_DATA submessage length, adds an exception
+boundary to the Server processing loop, and fixes GHSA-mxg6-prqw-h4cr.
+
+Origin: https://github.com/eProsima/Micro-XRCE-DDS-Agent, commit
+ 634adb20b48b9a5209615b9a169de3769481f6fd, its two files under src/
+Author: David Laseca Perez, eProsima
+License: Apache-2.0, the license of the Micro XRCE-DDS Agent
+---
+diff --git a/src/cpp/processor/Processor.cpp b/src/cpp/processor/Processor.cpp
+index 34808c2..470c336 100644
+--- a/src/cpp/processor/Processor.cpp
++++ b/src/cpp/processor/Processor.cpp
+@@ -451,7 +451,18 @@ bool Processor<EndPoint>::process_write_data_submessage(
+         case dds::xrce::FORMAT_DATA_FLAG:
+         {
+             dds::xrce::WRITE_DATA_Payload_Data data_payload;
+-            data_payload.data().resize(submessage_length - data_payload.BaseObjectRequest::getCdrSerializedSize(0));
++
++            const size_t base_size = data_payload.BaseObjectRequest::getCdrSerializedSize(0);
++            if (submessage_length < base_size)
++            {
++                UXR_AGENT_LOG_ERROR(
++                    UXR_DECORATE_RED("invalid WRITE_DATA submessage length"),
++                    UXR_CLIENT_KEY_PATTERN,
++                    conversion::clientkey_to_raw(client.get_client_key()));
++                break;
++            }
++            data_payload.data().resize(submessage_length - base_size);
++
+             if (input_packet.message->get_payload(data_payload))
+             {
+                 const dds::xrce::ObjectId& object_id = data_payload.object_id();
+diff --git a/src/cpp/transport/Server.cpp b/src/cpp/transport/Server.cpp
+index 4958570..ced7ec9 100644
+--- a/src/cpp/transport/Server.cpp
++++ b/src/cpp/transport/Server.cpp
+@@ -288,7 +288,24 @@ void Server<EndPoint>::processing_loop()
+     {
+         if (input_scheduler_.pop(input_packet))
+         {
+-            processor_->process_input_packet(std::move(input_packet));
++            try
++            {
++                processor_->process_input_packet(std::move(input_packet));
++            }
++            catch (const std::exception& e)
++            {
++                UXR_AGENT_LOG_ERROR(
++                    UXR_DECORATE_RED("exception processing input packet"),
++                    "exception: {}",
++                    e.what());
++            }
++            catch (...)
++            {
++                UXR_AGENT_LOG_ERROR(
++                    UXR_DECORATE_RED("exception processing input packet"),
++                    "exception: {}",
++                    "unknown");
++            }
+         }
+     }
+ }

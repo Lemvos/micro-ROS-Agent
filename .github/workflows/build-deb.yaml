@@ -62,16 +62,14 @@ jobs:
       - name: Check the package with lintian
         run: lintian --fail-on none --no-tag-display-limit ./*.deb
 
-      # The Agent runs until it is stopped, so 124, the exit code of timeout, is
-      # the only good one. A missing library ends it with 127.
-      - name: Install and start the package
+      # The test starts the installed program, so a missing library fails it too.
+      - name: Install and test the package
         run: |
           apt-get install -y --no-install-recommends ./*.deb
           # shellcheck source=/dev/null
           . /opt/ros/jazzy/setup.bash
-          code=0
-          timeout 5 /opt/ros/jazzy/lib/micro_ros_agent/micro_ros_agent udp4 --port 8888 || code=$?
-          [ "${code}" -eq 124 ]
+          python3 micro_ros_agent/test/test_message_handling.py \
+            /opt/ros/jazzy/lib/micro_ros_agent/micro_ros_agent
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
