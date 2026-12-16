@@ -123,6 +123,13 @@ install(
   )
 
 install(
+  FILES
+    ../NOTICE
+  DESTINATION
+    share/${PROJECT_NAME}
+  )
+
+install(
   DIRECTORY
     launch
   DESTINATION

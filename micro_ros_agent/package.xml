@@ -6,7 +6,8 @@
   <description>micro-ROS Agent package</description>
   <maintainer email="pablogarrido@eprosima.com">Pablo Garrido</maintainer>
   <maintainer email="antoniocuadros@eprosima.com">Antonio Cuadros</maintainer>
-  <license>Apache License 2.0</license>
+  <license file="../LICENSE">Apache License 2.0</license>
+  <license file="../3rd-party-licenses.txt">MIT</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
