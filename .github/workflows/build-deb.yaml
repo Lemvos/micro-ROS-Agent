@@ -48,14 +48,21 @@ jobs:
           rosdep update
           rosdep install --from-paths micro_ros_agent --ignore-src -y
 
-      # bloom leaves the package in the parent of the package folder, which is
-      # the workspace.
+      # bloom names the Debian package after the ROS package. That name belongs to
+      # an official ROS package, which installs the same files, so only one of the
+      # two can be installed. bloom leaves the result in the workspace, the parent
+      # of the package folder.
       - name: Build Debian package
         working-directory: micro_ros_agent
         env:
           REVISION: ${{ inputs.revision }}
+          OFFICIAL: ros-jazzy-micro-ros-agent
         run: |
           bloom-generate rosdebian --debian-inc "${REVISION}"
+          sed -i "s/${OFFICIAL}/ros-jazzy-automatepro-micro-ros-agent/g" \
+            debian/changelog debian/control debian/rules
+          sed -i "/^Package:/a Conflicts: ${OFFICIAL}\nReplaces: ${OFFICIAL}\nProvides: ${OFFICIAL} (= \${binary:Version})" \
+            debian/control
           fakeroot debian/rules binary
 
       # Report only: bloom packages install under /opt/ros, which lintian rejects.
