@@ -26,7 +26,10 @@ if(NOT xrceagent_FOUND)
             GIT_REPOSITORY
                 https://github.com/eProsima/Micro-XRCE-DDS-Agent.git
             GIT_TAG
-                v2.4.3
+                73622810d984349b80bbac0ef55fc0b694d62222 # v2.4.3
+            # The Agent fetches spdlog by tag; this is the commit of v1.9.2.
+            PATCH_COMMAND
+                sed -i "s/v1\\.9\\.2/eb3220622e73a4889eee355ffa37972b3cac3df5/" CMakeLists.txt
             PREFIX
                 ${PROJECT_BINARY_DIR}/agent
             # Inside the build tree: this step runs while compiling, when a package
