@@ -129,6 +129,18 @@ install(
     share/${PROJECT_NAME}
   )
 
+# The Micro XRCE-DDS Agent that SuperBuild.cmake built. Its static spdlog stays out:
+# next to the ROS packages it would hide the system's version from other builds.
+install(
+  DIRECTORY
+    ${PROJECT_BINARY_DIR}/agent/install/
+  DESTINATION
+    .
+  USE_SOURCE_PERMISSIONS
+  OPTIONAL
+  PATTERN "*spdlog*" EXCLUDE
+  )
+
 if(UROSAGENT_GENERATE_PROFILE)
   set(_OUTPUT_PATH "${CMAKE_CURRENT_BINARY_DIR}/python")
 

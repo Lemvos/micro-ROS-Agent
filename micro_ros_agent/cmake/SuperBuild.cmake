@@ -29,8 +29,10 @@ if(NOT xrceagent_FOUND)
                 v2.4.3
             PREFIX
                 ${PROJECT_BINARY_DIR}/agent
+            # Inside the build tree: this step runs while compiling, when a package
+            # build may not write to CMAKE_INSTALL_PREFIX. CMakeLists.txt installs it.
             INSTALL_DIR
-                ${CMAKE_INSTALL_PREFIX}
+                ${PROJECT_BINARY_DIR}/agent/install
             CMAKE_CACHE_ARGS
                 -DCMAKE_CXX_COMPILER:FILEPATH=${CMAKE_CXX_COMPILER}
                 -DCMAKE_C_COMPILER:FILEPATH=${CMAKE_C_COMPILER}
@@ -61,6 +63,7 @@ ExternalProject_Add(micro_ros_agent
         ${CMAKE_CURRENT_BINARY_DIR}
     CMAKE_CACHE_ARGS
         -DMICROROSAGENT_SUPERBUILD:BOOL=OFF
+        -DCMAKE_PREFIX_PATH:PATH=${PROJECT_BINARY_DIR}/agent/install;${CMAKE_PREFIX_PATH}
     INSTALL_COMMAND
         ""
     DEPENDS
