@@ -1,0 +1,79 @@
+name: Build the Debian package
+
+# Called by ci.yaml and publish-deb.yaml, so a pull request builds and checks the
+# package exactly as a release does. It publishes nothing.
+on:
+  workflow_call:
+    inputs:
+      revision:
+        description: Debian revision without the Ubuntu codename.
+        type: string
+        default: '0'
+
+permissions:
+  contents: read
+
+# The container's /bin/sh is dash, which rejects `set -o pipefail`.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build-deb:
+    strategy:
+      fail-fast: false
+      matrix:
+        # GitHub-hosted on both architectures: a public repository must not run
+        # jobs on a self-hosted runner, which a fork's pull request could reach.
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    container:
+      # Multi-arch index digest; the same in ci.yaml.
+      image: ros:jazzy-ros-base-noble@sha256:c7f97b40c5f31c00622bad14535a1fda6cc4d650f3c4c1b21e898cb68e68f75c
+      options: --user root
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y python3-bloom python3-rosdep fakeroot dpkg-dev debhelper lintian
+          rosdep update
+          rosdep install --from-paths micro_ros_agent --ignore-src -y
+
+      # bloom leaves the package in the parent of the package folder, which is
+      # the workspace.
+      - name: Build Debian package
+        working-directory: micro_ros_agent
+        env:
+          REVISION: ${{ inputs.revision }}
+        run: |
+          bloom-generate rosdebian --debian-inc "${REVISION}"
+          fakeroot debian/rules binary
+
+      # Report only: bloom packages install under /opt/ros, which lintian rejects.
+      - name: Check the package with lintian
+        run: lintian --fail-on none --no-tag-display-limit ./*.deb
+
+      # The Agent runs until it is stopped, so 124, the exit code of timeout, is
+      # the only good one. A missing library ends it with 127.
+      - name: Install and start the package
+        run: |
+          apt-get install -y --no-install-recommends ./*.deb
+          # shellcheck source=/dev/null
+          . /opt/ros/jazzy/setup.bash
+          code=0
+          timeout 5 /opt/ros/jazzy/lib/micro_ros_agent/micro_ros_agent udp4 --port 8888 || code=$?
+          [ "${code}" -eq 124 ]
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: deb-${{ matrix.arch }}
+          path: ./*.deb

@@ -1,0 +1,91 @@
+name: Publish the Debian package
+
+# A release is one deliberate tag v<version in package.xml>-0lemvos<n>, such as
+# v5.0.2-0lemvos1. 0lemvos<n> is the Debian revision, as Ubuntu uses 0ubuntu<n>:
+# it counts the Lemvos builds of one upstream version and sorts below revision 1,
+# the first of an official ROS package, so apt prefers the official one.
+on:
+  push:
+    tags: ['v*']
+
+# No job writes to the repository; the upload uses its own API key.
+permissions:
+  contents: read
+
+jobs:
+  verify-tag:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      revision: ${{ steps.version.outputs.revision }}
+    steps:
+      # The reachability check needs the history.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A commit on the default branch has passed ci.yaml, which is not run again.
+      - name: Verify the tag is on the default branch
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "${DEFAULT_BRANCH}"
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}" FETCH_HEAD; then
+            echo "::error::Tag ${GITHUB_REF_NAME} (${GITHUB_SHA}) is not on ${DEFAULT_BRANCH}."
+            exit 1
+          fi
+
+      - name: Verify the tag against package.xml
+        id: version
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' micro_ros_agent/package.xml)"
+          revision="${GITHUB_REF_NAME#"v${version}-"}"
+          if ! [[ "${revision}" =~ ^0lemvos[1-9][0-9]*$ ]]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} is not v${version}-0lemvos<n>; package.xml has version ${version}."
+            exit 1
+          fi
+          echo "revision=${revision}" >> "${GITHUB_OUTPUT}"
+
+  build-deb:
+    needs: verify-tag
+    uses: ./.github/workflows/build-deb.yaml
+    with:
+      revision: ${{ needs.verify-tag.outputs.revision }}
+
+  # Runs only when both architectures are built, so a release never lacks one.
+  publish-deb:
+    needs: build-deb
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: deb-*
+          merge-multiple: true
+
+      # cli-version is pinned because the action's SHA pins the installer, not
+      # the program it installs.
+      - uses: cloudsmith-io/cloudsmith-cli-action@47384d5b769aec2c7dc513fafaa1c043d2993f40  # v3.2.3
+        with:
+          api-key: ${{ secrets.CLOUDSMITH_API_KEY }}
+          cli-version: '1.20.2'
+
+      # No --republish: a version that is already published fails here instead of
+      # replacing a package that a unit has installed.
+      - name: Push to Cloudsmith
+        env:
+          CLOUDSMITH_API_KEY: ${{ secrets.CLOUDSMITH_API_KEY }}
+          CLOUDSMITH_OWNER: ${{ vars.CLOUDSMITH_OWNER }}
+          CLOUDSMITH_REPO: ${{ vars.CLOUDSMITH_REPO }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CLOUDSMITH_API_KEY}" ] || [ -z "${CLOUDSMITH_OWNER}" ] || [ -z "${CLOUDSMITH_REPO}" ]; then
+            echo "::error::Missing the CLOUDSMITH_API_KEY secret, or the CLOUDSMITH_OWNER / CLOUDSMITH_REPO variable."
+            exit 1
+          fi
+          for deb in ./*.deb; do
+            cloudsmith push deb "${CLOUDSMITH_OWNER}/${CLOUDSMITH_REPO}/ubuntu/noble" "${deb}"
+          done
