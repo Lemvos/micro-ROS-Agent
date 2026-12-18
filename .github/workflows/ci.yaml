@@ -1,0 +1,117 @@
+name: CI
+
+# Self-contained: this repository is public and cannot call the private shared
+# workflows. all-green is the one status check the ruleset requires.
+#
+# The edited type re-runs the checks when a pull request title is corrected.
+on:
+  push:
+    branches: [jazzy]
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# The container's /bin/sh is dash, which rejects `set -o pipefail`.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # The build from source that upstream documents. The package has no tests.
+  colcon-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      # Multi-arch index digest; the same in build-deb.yaml.
+      image: ros:jazzy-ros-base-noble@sha256:c7f97b40c5f31c00622bad14535a1fda6cc4d650f3c4c1b21e898cb68e68f75c
+      options: --user root
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-colcon-common-extensions
+          rosdep update
+          rosdep install --from-paths micro_ros_agent --ignore-src -y
+
+      - name: Build
+        run: |
+          # shellcheck source=/dev/null
+          . /opt/ros/jazzy/setup.bash
+          colcon --log-base /ros_ws/log build \
+            --symlink-install \
+            --build-base /ros_ws/build \
+            --install-base /ros_ws/install
+
+  build-deb:
+    uses: ./.github/workflows/build-deb.yaml
+
+  lint-workflows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Bump the version and the checksum together; the checksum is in the
+      # release's actionlint_<version>_checksums.txt.
+      - name: Lint workflows
+        env:
+          ACTIONLINT_VERSION: '1.7.7'
+          ACTIONLINT_SHA256: '023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757'
+        run: |
+          set -euo pipefail
+          curl -sSfL -o actionlint.tar.gz \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  actionlint.tar.gz" | sha256sum -c -
+          tar -xzf actionlint.tar.gz actionlint
+          # Without shellcheck, actionlint skips the run blocks and stays green.
+          command -v shellcheck
+          ./actionlint -color
+
+  # The squash merge takes the pull request title as the commit subject. On a
+  # push the step is skipped and the job still succeeds.
+  pr-title:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Lint the pull request title
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+          types='feat|fix|build|chore|ci|docs|perf|refactor|style|test'
+          pattern="^(${types})(\([a-z0-9_./-]+\))?!?: [a-z0-9\`].*[^.]\$"
+          if ! [[ "${TITLE}" =~ ${pattern} ]] || [ "${#TITLE}" -gt 72 ]; then
+            echo "::error::The title is not '<type>[(scope)][!]: <description>' with a type from ${types//|/, }, a lowercase description, no trailing period and at most 72 characters: ${TITLE}"
+            exit 1
+          fi
+
+  # Passes only when every job succeeded: failure, cancelled and skipped all
+  # fail it, so a job that never ran cannot pass the gate.
+  all-green:
+    if: always()
+    needs: [colcon-build, build-deb, lint-workflows, pr-title]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every check to have succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          set -euo pipefail
+          echo "Results: ${RESULTS}"
+          for result in ${RESULTS}; do
+            [ "${result}" = success ]
+          done

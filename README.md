@@ -17,6 +17,19 @@ The node acts as a server between DDS Network and Micro-ROS nodes inside MCU.
 It receives and send messages from Micro-ROS nodes, and keep track of the Micro-ROS nodes exposing them to the ROS 2 network.
 The node interacts with DDS Global Data Space on behalf of the Micro-ROS nodes.
 
+## Lemvos package
+
+This fork builds the Debian package `ros-jazzy-automatepro-micro-ros-agent` for Ubuntu 24.04 on amd64 and arm64.
+The ROS package in it is still `micro_ros_agent`.
+Its source is upstream 5.0.2 with changes to the packaging only.
+The package contains Micro XRCE-DDS Agent 2.4.3 with one later upstream fix, `micro_ros_agent/cmake/xrceagent_634adb20.patch`.
+It starts as `/opt/ros/jazzy/lib/micro_ros_agent/micro_ros_agent`.
+
+To release it, push a tag `v<version>-<n>` on a commit of the default branch, for example `v5.0.2-1`.
+`<version>` is the version in `micro_ros_agent/package.xml`, and `<n>` counts the Lemvos builds of it from 1.
+The tag builds both architectures and publishes them to Cloudsmith, where a version can never be replaced.
+The package replaces an official ROS package `ros-jazzy-micro-ros-agent` and cannot be installed next to it, because both install the same files.
+
 ## Package features
 
 ### XML generation
